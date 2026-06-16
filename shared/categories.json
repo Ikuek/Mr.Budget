@@ -1,0 +1,37 @@
+{
+  "_comment": "Default category definitions (shared by FE/BE). Used as the initial seed when creating a new user. group_name is the collapsible-group unit.",
+  "currency": "USD",
+  "groups": [
+    {
+      "group_name": "Immediate Obligations",
+      "categories": [
+        { "name": "Rent / Mortgage", "default_budget": 2150.00 },
+        { "name": "Electric", "default_budget": 120.00 },
+        { "name": "Water & Trash", "default_budget": 85.00 },
+        { "name": "Internet", "default_budget": 70.00 },
+        { "name": "Groceries", "default_budget": 800.00 },
+        { "name": "Pharmacy", "default_budget": 90.00 }
+      ]
+    },
+    {
+      "group_name": "True Expenses",
+      "categories": [
+        { "name": "Auto Maintenance", "default_budget": 110.00 },
+        { "name": "Household", "default_budget": 180.00 },
+        { "name": "Medical", "default_budget": 150.00 },
+        { "name": "Insurance", "default_budget": 240.00 },
+        { "name": "Home Maintenance", "default_budget": 100.00 }
+      ]
+    },
+    {
+      "group_name": "Quality of Life",
+      "categories": [
+        { "name": "Dining Out", "default_budget": 220.00 },
+        { "name": "Electronics", "default_budget": 120.00 },
+        { "name": "Hobbies", "default_budget": 90.00 },
+        { "name": "Subscriptions", "default_budget": 64.00 },
+        { "name": "Coffee Shops", "default_budget": 45.00 }
+      ]
+    }
+  ]
+}

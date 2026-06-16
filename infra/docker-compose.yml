@@ -1,0 +1,92 @@
+# Local development stack (design doc "7. Non-functional / Infra")
+# Brings up API / PostgreSQL16 / Redis7 / MinIO(S3-compatible) together.
+#   Start: docker compose -f infra/docker-compose.yml up --build
+#   API:  http://localhost:3000  (docs: /docs)
+#   MinIO console: http://localhost:9001  (minioadmin / minioadmin)
+name: ai-need-a-budget
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: budget
+      POSTGRES_PASSWORD: budget
+      POSTGRES_DB: budget
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U budget"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Apply the initial schema (migrations/0001_init.sql)
+  migrate:
+    image: postgres:16-alpine
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGPASSWORD: budget
+    volumes:
+      - ../migrations:/migrations:ro
+    entrypoint: ["sh", "-c", "for f in /migrations/*.sql; do echo applying $$f; psql -h postgres -U budget -d budget -f $$f; done"]
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  minio:
+    image: minio/minio:latest
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - miniodata:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build:
+      context: ../backend
+      dockerfile: Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      APP_PERSISTENCE: postgres
+      DATABASE_URL: postgresql+asyncpg://budget:budget@postgres:5432/budget
+      REDIS_URL: redis://redis:6379/0
+      S3_ENDPOINT_URL: http://minio:9000
+      S3_ACCESS_KEY: minioadmin
+      S3_SECRET_KEY: minioadmin
+      S3_BUCKET: receipts
+      CORS_ORIGINS: '["http://127.0.0.1:8080","http://localhost:8080"]'
+      # Passing ANTHROPIC_API_KEY makes receipt_parser use real Claude Vision (stub if unset)
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    ports:
+      - "3000:3000"
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "3000"]
+
+volumes:
+  pgdata:
+  miniodata:

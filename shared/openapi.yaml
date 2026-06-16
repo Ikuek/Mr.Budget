@@ -1,0 +1,308 @@
+openapi: 3.1.0
+info:
+  title: Mr. Budget API
+  version: "1.0"
+  description: >
+    REST/SSE API for the AI receipt-splitting budgeting app (per design doc "6. API").
+    Schema for aligning FE(Rust/WASM) and BE(FastAPI). Implementation under backend/app/api.
+servers:
+  - url: http://localhost:3000
+    description: Local development
+
+tags:
+  - name: auth
+  - name: budget
+  - name: receipts
+  - name: line-items
+  - name: transactions
+  - name: accounts
+  - name: reports
+
+paths:
+  /api/auth/login:
+    post:
+      tags: [auth]
+      summary: Log in and issue a token (store the session in Redis)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LoginRequest" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LoginResponse" }
+
+  /api/budget:
+    get:
+      tags: [budget]
+      summary: Return monthly per-category Budgeted/Activity/Available
+      parameters:
+        - name: month
+          in: query
+          schema: { type: string, format: date }
+          description: Target month (first of month YYYY-MM-01). Current month if omitted.
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Budget" }
+
+  /api/receipts:presign:
+    post:
+      tags: [receipts]
+      summary: Issue a signed URL for upload
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PresignRequest" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PresignResponse" }
+
+  /api/receipts/{id}:parse:
+    post:
+      tags: [receipts]
+      summary: Start Vision LLM parsing (register an async job)
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "202":
+          description: Accepted (parse job accepted)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Receipt" }
+
+  /api/receipts/{id}/events:
+    get:
+      tags: [receipts]
+      summary: SSE. Streams parse progress/completion incrementally (EventSource)
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "200":
+          description: text/event-stream
+          content:
+            text/event-stream:
+              schema: { type: string }
+
+  /api/receipts/{id}/line-items:
+    get:
+      tags: [line-items]
+      summary: Fetch parsed line items (name/amount/guessed category/confidence)
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/LineItem" }
+
+  /api/line-items/{id}:
+    patch:
+      tags: [line-items]
+      summary: Apply user edits to category/amount
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LineItemPatch" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LineItem" }
+
+  /api/receipts/{id}:commit:
+    post:
+      tags: [receipts]
+      summary: Commit review results as a transaction + line items and apply to the budget
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CommitResult" }
+
+  /api/transactions:
+    get:
+      tags: [transactions]
+      summary: Fetch the transaction register (list). Supports filtering/paging
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, default: 50 } }
+        - { name: offset, in: query, schema: { type: integer, default: 0 } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Transaction" }
+
+  /api/accounts:link:
+    post:
+      tags: [accounts]
+      summary: Start Plaid/MX linking and exchange tokens
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AccountLinkRequest" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Account" }
+
+  /api/reports/spending:
+    get:
+      tags: [reports]
+      summary: Return per-category spending totals and budget comparison
+      parameters:
+        - { name: month, in: query, schema: { type: string, format: date } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SpendingReport" }
+
+components:
+  schemas:
+    LoginRequest:
+      type: object
+      required: [email]
+      properties:
+        email: { type: string, format: email }
+        password: { type: string }
+    LoginResponse:
+      type: object
+      properties:
+        token: { type: string }
+        user_id: { type: string, format: uuid }
+
+    Category:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        budgeted: { type: number }
+        spent: { type: number }
+    Group:
+      type: object
+      properties:
+        name: { type: string }
+        categories:
+          type: array
+          items: { $ref: "#/components/schemas/Category" }
+    Budget:
+      type: object
+      properties:
+        month: { type: string }
+        scope_label: { type: string }
+        ready_to_assign: { type: number }
+        groups:
+          type: array
+          items: { $ref: "#/components/schemas/Group" }
+
+    PresignRequest:
+      type: object
+      properties:
+        filename: { type: string }
+        content_type: { type: string }
+    PresignResponse:
+      type: object
+      properties:
+        receipt_id: { type: string, format: uuid }
+        upload_url: { type: string }
+        image_key: { type: string }
+
+    Receipt:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        merchant: { type: string }
+        total: { type: number }
+        status: { type: string, enum: [uploaded, parsing, reviewed, committed] }
+
+    LineItem:
+      type: object
+      properties:
+        id: { type: string }
+        raw_name: { type: string }
+        amount: { type: number }
+        category_id: { type: string, nullable: true }
+        category_guess: { type: string }
+        confidence: { type: number }
+        assigned_by: { type: string, enum: [ai, user] }
+    LineItemPatch:
+      type: object
+      properties:
+        category_id: { type: string }
+        amount: { type: number }
+
+    CommitResult:
+      type: object
+      properties:
+        transaction_id: { type: string }
+        committed_line_items: { type: integer }
+
+    Transaction:
+      type: object
+      properties:
+        id: { type: string }
+        occurred_on: { type: string, format: date }
+        amount: { type: number }
+        merchant: { type: string }
+
+    AccountLinkRequest:
+      type: object
+      properties:
+        provider: { type: string, enum: [plaid, mx] }
+        public_token: { type: string }
+    Account:
+      type: object
+      properties:
+        id: { type: string }
+        provider: { type: string }
+        name: { type: string }
+        currency: { type: string }
+
+    SpendingReport:
+      type: object
+      properties:
+        month: { type: string }
+        total_spent: { type: number }
+        total_budget: { type: number }
+        categories:
+          type: array
+          items: { $ref: "#/components/schemas/Category" }
+
+    # --- Vision LLM structured-output schema (design doc "6. API") ---
+    ReceiptParseResult:
+      type: object
+      required: [merchant, total, line_items]
+      properties:
+        merchant: { type: string, description: Merchant name (guessed) }
+        total: { type: number, description: Total amount }
+        line_items:
+          type: array
+          items:
+            type: object
+            properties:
+              raw_name: { type: string, description: Raw line-item name from the receipt }
+              amount: { type: number, description: Line-item amount }
+              category_guess: { type: string, description: Guessed category name }
+              confidence: { type: number, description: "Confidence 0.0-1.0 (low rows are flagged in the UI)" }

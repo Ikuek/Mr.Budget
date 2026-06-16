@@ -1,0 +1,69 @@
+# ===== OS (macOS) =====
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+
+# ===== Editors / IDEs =====
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# ===== Tooling =====
+.claude/
+
+# ===== Secrets / environment =====
+.env
+.env.*
+!.env.example
+
+# ===== Local memory-mode persistence (accounts + budget) =====
+.localdata.json
+*.localdata.json
+
+# ===== Design / process docs (excluded from the repo per request) =====
+/docs/
+
+# ===== Logs =====
+*.log
+
+# ===== Local databases (SQLite) =====
+*.db
+*.sqlite
+*.sqlite3
+*.db-journal
+
+# ===== Rust / frontend (Leptos + trunk) =====
+target/
+dist/
+**/*.rs.bk
+# Cargo.lock is committed (this is an application, not a library) for reproducible builds.
+
+# ===== Node / E2E (Playwright) =====
+node_modules/
+/frontend/end2end/test-results/
+/frontend/end2end/playwright-report/
+.playwright/
+
+# ===== Python / backend (FastAPI + uv) =====
+__pycache__/
+*.py[cod]
+*$py.class
+.Python
+build/
+wheels/
+*.egg
+*.egg-info/
+.eggs/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.dmypy.json
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/

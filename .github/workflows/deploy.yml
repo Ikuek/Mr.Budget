@@ -1,0 +1,44 @@
+name: Deploy
+
+# Design doc "7. Non-functional / Infra": staged deploy staging->production on tag/merge.
+# Build separate images for frontend static hosting, API workers, and job workers.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build-images:
+    name: Build & push container images
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        image: [backend, frontend]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@v3
+      - name: Build ${{ matrix.image }} image
+        run: |
+          echo "docker build -t ghcr.io/OWNER/anab-${{ matrix.image }}:${GITHUB_REF_NAME} ${{ matrix.image }}"
+          # docker build / push (configure OWNER and registry auth for your environment)
+
+  deploy-staging:
+    name: Deploy to staging
+    needs: build-images
+    runs-on: ubuntu-latest
+    environment: staging
+    steps:
+      - run: echo "kubectl apply -k infra/k8s (staging overlay) / apply DB migrations"
+
+  deploy-production:
+    name: Deploy to production
+    needs: deploy-staging
+    runs-on: ubuntu-latest
+    environment: production   # manual approval gate
+    steps:
+      - run: echo "Staged deploy — roll out to production (with migration rollback procedures prepared)"
